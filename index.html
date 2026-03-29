@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mở Khóa Bức Tranh Bí Ẩn - Tốc Độ Phản Ứng</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            background-color: #f0fdf4;
+            color: #1f2937;
+            overflow-x: hidden;
+        }
+
+        /* Khung chứa bức tranh và các mảnh ghép */
+        .puzzle-container {
+            position: relative;
+            width: 100%;
+            max-width: 550px;
+            aspect-ratio: 7 / 6; /* Tỉ lệ 7 cột 6 hàng */
+            margin: 0 auto;
+            border: 8px solid #22c55e;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            /* THẦY CÔ THAY ĐỔI LINK ẢNH NÀY ĐỂ TẠO SỰ BẤT NGỜ CHO HỌC SINH NHÉ */
+            background-image: url('https://images.unsplash.com/photo-1532094349884-543bc11b234d?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80');
+            background-size: cover;
+            background-position: center;
+        }
+
+        .puzzle-grid {
+            position: absolute;
+            inset: 0;
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            grid-template-rows: repeat(6, 1fr);
+        }
+
+        .puzzle-piece {
+            background-color: #16a34a;
+            border: 1px solid #15803d;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: rgba(255,255,255,0.4);
+            font-size: 1.2rem;
+            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+        }
+
+        /* Hiệu ứng khi lật mở */
+        .puzzle-piece.hidden-piece {
+            opacity: 0;
+            transform: scale(0.5) rotate(45deg);
+            pointer-events: none;
+        }
+
+        /* Nút đáp án */
+        .btn-option {
+            background: white;
+            border: 3px solid #cbd5e1;
+            border-radius: 12px;
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .btn-option:hover {
+            border-color: #3b82f6;
+            background: #eff6ff;
+            transform: translateY(-2px);
+        }
+        .btn-option.disabled {
+            opacity: 0.6;
+            pointer-events: none;
+        }
+
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-10px); }
+            75% { transform: translateX(10px); }
+        }
+        .shake-animation {
+            animation: shake 0.4s ease-in-out;
+        }
+
+        .math-text { font-size: 1.15rem; line-height: 1.6; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center py-6 px-4 relative">
+
+    <script>
+        // NGÂN HÀNG CÂU HỎI (42 CÂU)
+        const CAU_HOI = [
+            { q: "Khi tăng nồng độ chất tham gia, thì tốc độ phản ứng sẽ thay đổi như thế nào?", options: ["Tốc độ phản ứng tăng.", "Tốc độ phản ứng giảm.", "Không ảnh hưởng đến tốc độ.", "Có thể tăng hoặc giảm."], correct: 0, explain: "Cứ tưởng tượng nồng độ giống như số xe trên đường. Càng đông xe (**tăng nồng độ**), khả năng các xe va chạm vào nhau càng cao. Các chất cũng vậy, va chạm nhiều thì **tốc độ phản ứng tăng**." },
+            { q: "Yếu tố nào sau đây làm GIẢM tốc độ phản ứng?", options: ["Sử dụng enzyme cho phản ứng.", "Thêm chất ức chế vào hỗn hợp.", "Tăng nồng độ chất tham gia.", "Nghiền khối chất thành bột."], correct: 1, explain: "Enzyme là chất xúc tác sinh học giúp phản ứng nhanh hơn. Ngược lại, **chất ức chế** (như tên gọi của nó) sẽ kìm hãm, làm chậm hoặc **giảm tốc độ phản ứng**." },
+            { q: "Yếu tố nào dưới đây KHÔNG làm ảnh hưởng đến tốc độ phản ứng?", options: ["Nhiệt độ chất phản ứng.", "Thể vật lí, kích thước.", "Nồng độ chất phản ứng.", "Tỉ trọng chất phản ứng."], correct: 3, explain: "Có 5 yếu tố chính làm thay đổi tốc độ phản ứng: Nồng độ, Nhiệt độ, Áp suất, Diện tích bề mặt, và Xúc tác. **Tỉ trọng (độ nặng nhẹ)** không nằm trong số này." },
+            { q: "Có mấy yếu tố ảnh hưởng đến tốc độ phản ứng?", options: ["2.", "3.", "4.", "5."], correct: 3, explain: "Hãy nhớ 5 ngón tay tương ứng với **5 yếu tố**: (1) Nhiệt độ, (2) Nồng độ, (3) Áp suất, (4) Diện tích bề mặt, (5) Chất xúc tác." },
+            { q: "Cho các yếu tố: (1) Nồng độ, (2) Nhiệt độ, (3) Chất xúc tác, (4) Áp suất, (5) Khối lượng, (6) Diện tích bề mặt. Những yếu tố nào ảnh hưởng đến tốc độ phản ứng?", options: ["(1), (2), (5), (6).", "(1), (2), (3), (4), (6).", "(1), (5), (6).", "(3), (4), (5)."], correct: 1, explain: "**Khối lượng (5)** nhiều hay ít không làm phản ứng nhanh lên (chỉ làm thời gian kết thúc kéo dài hơn). Các yếu tố còn lại đều đúng." },
+            { q: "Trong các phản ứng hóa học sau, phản ứng nào xảy ra NHANH?", options: ["Trung hòa acid - base", "Sắt bị gỉ", "Tinh bột lên men rượu", "Thức ăn bị ôi thiu"], correct: 0, explain: "Phản ứng **trung hòa acid - base** là sự kết hợp của các ion mang điện trái dấu nên xảy ra **ngay lập tức (rất nhanh)**. Gỉ sét hay ôi thiu tốn nhiều ngày." },
+            { q: "Khi cho một lượng xác định chất vào bình để phản ứng, theo thời gian tốc độ phản ứng sẽ diễn biến thế nào?", options: ["Không đổi cho đến khi kết thúc.", "Tăng dần cho đến khi kết thúc.", "Chậm dần cho đến khi kết thúc.", "Tuân theo định luật bảo toàn."], correct: 2, explain: "Khi phản ứng diễn ra, các chất tham gia bị xài hao hụt dần $\\rightarrow$ Nồng độ giảm đi $\\rightarrow$ Do đó tốc độ phản ứng cũng sẽ **chậm dần**." },
+            { q: "Đại lượng nào đặc trưng cho sự nhanh chậm của phản ứng trong một khoảng thời gian?", options: ["Tốc độ phản ứng trong 1 ngày.", "Tốc độ phản ứng trong 1 giờ.", "Tốc độ phản ứng trong 1 phút.", "Tốc độ phản ứng trung bình."], correct: 3, explain: "Để đánh giá chung sự nhanh chậm của cả một quá trình, ta dùng khái niệm **Tốc độ phản ứng trung bình**." },
+            { q: "Khi nào tốc độ của phản ứng TĂNG?", options: ["Nồng độ giảm.", "Áp suất tăng.", "Nhiệt độ giảm.", "Diện tích tiếp xúc giảm."], correct: 1, explain: "Khi nén khí lại (**áp suất tăng**), không gian chật hẹp hơn khiến các hạt khí đập vào nhau nhiều hơn $\\rightarrow$ **tốc độ tăng**." },
+            { q: "Việc đập nhỏ đá vôi khi cho vào acid thể hiện sự ảnh hưởng của yếu tố nào đến tốc độ phản ứng?", options: ["Tăng nồng độ.", "Diện tích bề mặt.", "Thêm chất xúc tác.", "Tăng nhiệt độ."], correct: 1, explain: "Cục đá lớn chỉ phản ứng ở vỏ ngoài. Khi đập nhỏ ra, dung dịch acid len lỏi được vào vô số mảnh vỡ nhỏ. Đó là làm tăng **diện tích bề mặt tiếp xúc**." },
+            { q: "Cho phản ứng: $2SO_2 + O_2 \\rightarrow 2SO_3$. Tốc độ thay đổi thế nào khi GIẢM nồng độ khí $SO_2$ đi 3 lần?", options: ["Tăng 3 lần.", "Giảm 3 lần.", "Tăng 9 lần.", "Giảm 9 lần."], correct: 3, explain: "Hệ số của $SO_2$ trong phương trình là 2 $\\rightarrow$ số mũ là 2. Nồng độ giảm 3 lần, thì tốc độ sẽ bị giảm $3^2 =$ **9 lần**." },
+            { q: "Cho phản ứng: $2NO + O_2 \\rightarrow 2NO_2$. Tốc độ phản ứng TĂNG LÊN 4 LẦN khi nào?", options: ["Tăng nồng độ NO lên 2 lần.", "Tăng nồng độ NO lên 4 lần.", "Tăng nồng độ $O_2$ lên 2 lần.", "Tăng nồng độ $O_2$ lên 8 lần."], correct: 0, explain: "Hệ số của NO là 2, nên công thức có $[NO]^2$. Nếu ta **tăng NO lên 2 lần**, thì tốc độ sẽ tăng $2^2 =$ **4 lần**." },
+            { q: "Hệ số nhiệt độ Van't Hoff ($\\gamma$) có ý nghĩa gì?", options: ["Càng lớn, ảnh hưởng của nhiệt độ càng nhỏ.", "Càng lớn, ảnh hưởng của áp suất càng nhỏ.", "Càng lớn, ảnh hưởng của nhiệt độ càng mạnh.", "Càng lớn, ảnh hưởng của áp suất càng mạnh."], correct: 2, explain: "Hệ số $\\gamma$ cho biết khi tăng $10^oC$ thì phản ứng nhanh lên bao nhiêu lần. $\\gamma$ **càng lớn, nhiệt độ tác động càng mạnh**." },
+            { q: "Yếu tố nào làm tăng tốc độ phản ứng nhưng KHÔNG BỊ BIẾN ĐỔI về lượng và chất sau phản ứng?", options: ["Nhiệt độ.", "Nồng độ.", "Chất xúc tác.", "Diện tích bề mặt."], correct: 2, explain: "Đó là đặc điểm nhận dạng của **chất xúc tác**. Nó giống như người chỉ đường, giúp phản ứng đi đường tắt nhanh hơn, và khi đến đích nó không bị mất đi." },
+            { q: "Tủ lạnh để bảo quản thức ăn lâu thiu là ứng dụng của yếu tố nào?", options: ["Nhiệt độ.", "Nồng độ.", "Chất xúc tác.", "Diện tích tiếp xúc."], correct: 0, explain: "Trong tủ lạnh rất lạnh (**nhiệt độ thấp**). Nhiệt độ thấp làm giảm tốc độ sinh sôi của vi khuẩn và phản ứng phân hủy thức ăn." },
+            { q: "Cho phản ứng: $CaCO_{3(rắn)} \\rightarrow CaO_{(rắn)} + CO_{2(khí)}$. Yếu tố nào KHÔNG ảnh hưởng đến tốc độ?", options: ["Nhiệt độ", "Kích thước hạt $CaCO_3$", "Áp suất", "Kích thước hạt $CaO$"], correct: 3, explain: "Tốc độ phản ứng phụ thuộc vào chất ban đầu đem đi nung ($CaCO_3$). Còn $CaO$ là chất sinh ra sau đó, nên hạt của nó to hay nhỏ **không ảnh hưởng** gì đến tốc độ." },
+            { q: "Cho phương trình: $X_{2(khí)} + Y_{2(khí)} \\rightarrow 2XY_{(khí)}$. Yếu tố nào sau đây KHÔNG ảnh hưởng đến tốc độ phản ứng?", options: ["Nhiệt độ.", "Áp suất.", "Nồng độ.", "Chất xúc tác."], correct: 3, explain: "Nhiệt độ, áp suất, nồng độ luôn tác động đến phản ứng chất khí. Tuy nhiên, với một phản ứng tổng quát, không phải lúc nào cũng tồn tại một **chất xúc tác** phù hợp." },
+            { q: "Cho phản ứng: $N_2 + 3H_2 \\rightarrow 2NH_3$. Tốc độ thay đổi thế nào khi GIẢM nồng độ $H_2$ đi 3 lần?", options: ["Tăng 3 lần.", "Giảm 3 lần.", "Tăng 9 lần.", "Giảm 27 lần."], correct: 3, explain: "Hệ số của $H_2$ là 3 $\\rightarrow$ công thức có bậc 3. Giảm nồng độ 3 lần thì tốc độ sẽ giảm $3^3 =$ **27 lần**." },
+            { q: "Khi TĂNG ÁP SUẤT làm tốc độ phản ứng tăng là đúng với phản ứng có mặt chất nào?", options: ["Chất lỏng.", "Chất rắn.", "Chất khí.", "Cả lỏng, rắn, khí."], correct: 2, explain: "Bạn không thể nén một cục đá (rắn) hay một cốc nước (lỏng). Áp suất chỉ có tác dụng ép các hạt lại gần nhau đối với **chất khí** mà thôi." },
+            { q: "Bắt đầu nồng độ chất X là $0,012 \\, mol/L$. Sau 20 giây còn $0,01 \\, mol/L$. Tốc độ trung bình là?", options: ["$10^{-2}$", "$10^{-3}$", "$10^{-4}$", "$10^{-5}$"], correct: 2, explain: "Lượng chất xài mất: $0,012 - 0,01 = 0,002$. <br>Chia cho thời gian 20 giây: $\\frac{0,002}{20} = 0,0001 = $ **$10^{-4}$**." },
+            { q: "Cách nào sau đây KHÔNG làm tăng diện tích bề mặt của chất rắn?", options: ["Đập nhỏ hạt.", "Nghiền nhỏ hạt.", "Tạo rãnh, lỗ xốp.", "Hòa tan chất rắn trong acid."], correct: 3, explain: "**Hòa tan trong acid** là cho nó tham gia phản ứng mất rồi, không phải là bước 'chuẩn bị bề mặt' trước khi phản ứng." },
+            { q: "Cho sắt hạt vào dung dịch $HCl$ 1M. Cách nào làm TĂNG tốc độ phản ứng?", options: ["Thay sắt hạt bằng sắt bột.", "Thay HCl 1M bằng HCl 0,5M.", "Thay HCl 1M bằng HCl 0,25M.", "Thực hiện ở nhiệt độ $0^oC$."], correct: 0, explain: "Đổi từ hạt to sang hạt nhỏ (bột) là làm tăng diện tích tiếp xúc, giúp dung dịch ngấm nhanh hơn $\\rightarrow$ tốc độ tăng." },
+            { q: "Tại sao nhiều phản ứng hóa học công nghiệp cần tiến hành ở nhiệt độ cao và có xúc tác?", options: ["Ở nhiệt độ thường xảy ra rất chậm, cần thúc đẩy cho nhanh.", "Để tạo ra nhiều sản phẩm hơn.", "Để trộn các chất đều hơn.", "Giúp hiệu suất đạt tối đa."], correct: 0, explain: "Thời gian là tiền bạc! Nếu làm ở nhiệt độ thường mất quá nhiều thời gian, người ta phải dùng nhiệt độ và xúc tác để ép **phản ứng xảy ra nhanh hơn**." },
+            { q: "Phản ứng $A_2 + B_2 \\rightarrow 2AB$. Nồng độ A=0,2M, B=0,3M. Hằng số tốc độ $k=0,8$. Tốc độ lúc đầu là?", options: ["$0,012$", "$0,024$", "$0,036$", "$0,048$"], correct: 3, explain: "Nhân tất cả lại với nhau: $v = k \\times [A_2] \\times [B_2] = 0,8 \\times 0,2 \\times 0,3 =$ **$0,048$**." },
+            { q: "Áp suất ảnh hưởng đến tốc độ của phản ứng nào? <br>(1) $N_{2(k)} + 3H_{2(k)}$ <br>(2) $CO_{2(k)} + Ca(OH)_{2(dd)}$ <br>(3) $SiO_{2(r)} + CaO_{(r)}$ <br>(4) $BaCl_{2(dd)} + H_2SO_{4(dd)}$", options: ["(1) và (2)", "(1) và (3)", "(3) và (4)", "(2) và (4)"], correct: 0, explain: "Áp suất chỉ tác động lên **chất khí**. Phản ứng (1) và (2) đều có chứa chữ (k) - nghĩa là có mặt của chất khí." },
+            { q: "Thanh phát sáng bỏ vào cốc nước nóng thì sáng mạnh hơn cốc nước lạnh. Đây là yếu tố gì?", options: ["Nồng độ.", "Chất xúc tác.", "Bề mặt tiếp xúc.", "Nhiệt độ."], correct: 3, explain: "Nước nóng và nước lạnh là sự khác biệt về **nhiệt độ**. Nhiệt độ cao làm phản ứng hóa học trong thanh tạo ra ánh sáng nhanh và mạnh hơn." },
+            
+            // --- ĐÚNG / SAI ---
+            { q: "Đánh giá nhận định: <b>Tốc độ phản ứng đặc trưng cho sự nhanh chậm của một phản ứng hóa học.</b>", options: ["Đúng", "Sai"], correct: 0, explain: "<b>Hoàn toàn chính xác!</b> Khái niệm 'tốc độ' trong hóa học cũng giống như tốc độ xe chạy, dùng để đo mức độ nhanh hay chậm của quá trình." },
+            { q: "Đánh giá nhận định: <b>Khi nồng độ chất tan trong dung dịch tăng, tốc độ phản ứng GIẢM.</b>", options: ["Đúng", "Sai"], correct: 1, explain: "<b>Sai logic rồi!</b> Nồng độ tăng nghĩa là chất đông đúc hơn, va đập nhiều hơn thì tốc độ phản ứng phải <b>TĂNG</b> lên chứ." },
+            { q: "Đánh giá nhận định: <b>Khi nhiệt độ phản ứng tăng, tốc độ phản ứng GIẢM.</b>", options: ["Đúng", "Sai"], correct: 1, explain: "<b>Sai!</b> Càng nóng, các hạt phân tử chạy càng loạn xạ và va chạm mạnh hơn. Do đó nhiệt độ tăng thì tốc độ luôn <b>TĂNG</b>." },
+            { q: "Đánh giá nhận định: <b>Chất xúc tác làm tăng tốc độ phản ứng nhưng không bị biến đổi về lượng và chất sau phản ứng.</b>", options: ["Đúng", "Sai"], correct: 0, explain: "<b>Đúng!</b> Đây chính là định nghĩa chuẩn của chất xúc tác." },
+            { q: "Đánh giá nhận định: <b>Nồng độ chất phản ứng tăng thì tốc độ phản ứng TĂNG.</b>", options: ["Đúng", "Sai"], correct: 0, explain: "<b>Chuẩn xác!</b> Mật độ phân tử dày đặc hơn sẽ dẫn đến xác suất va chạm hiệu quả sinh ra phản ứng cao hơn." },
+            { q: "Đánh giá nhận định: <b>Sự thay đổi nồng độ chất phản ứng có ảnh hưởng đến tốc độ phản ứng.</b>", options: ["Đúng", "Sai"], correct: 0, explain: "<b>Đúng!</b> Đây là một trong 5 yếu tố cơ bản làm thay đổi tốc độ phản ứng hóa học." },
+            { q: "Đánh giá nhận định: <b>Nồng độ chất phản ứng giảm thì tốc độ phản ứng TĂNG.</b>", options: ["Đúng", "Sai"], correct: 1, explain: "<b>Sai ngược lại rồi!</b> Nồng độ loãng đi thì các hạt khó gặp nhau hơn, tốc độ phải <b>GIẢM</b> đi." },
+            { q: "Đánh giá nhận định: <b>Nồng độ chất phản ứng tăng thì tốc độ phản ứng GIẢM.</b>", options: ["Đúng", "Sai"], correct: 1, explain: "<b>Sai logic!</b> Đám đông thì phải va chạm nhiều hơn. Nồng độ tăng thì tốc độ phải <b>TĂNG</b>." },
+            { q: "Đánh giá nhận định: <b>Tốc độ phản ứng được xác định bằng sự thay đổi lượng chất tham gia hoặc sản phẩm trong một đơn vị thời gian.</b>", options: ["Đúng", "Sai"], correct: 0, explain: "<b>Chính xác!</b> Đó là công thức tính $v = \\frac{\\Delta C}{\\Delta t}$." },
+            { q: "Đánh giá nhận định: <b>Khi phản ứng xảy ra, lượng chất đầu TĂNG DẦN theo thời gian, chất sản phẩm GIẢM DẦN.</b>", options: ["Đúng", "Sai"], correct: 1, explain: "<b>Sai thực tế!</b> Khi nấu cơm (phản ứng), thì gạo (chất đầu) phải <b>hao hụt (giảm)</b> đi, và cơm (sản phẩm) phải <b>nhiều lên (tăng)</b> chứ!" },
+            { q: "Đánh giá nhận định: <b>Lượng chất có thể được biểu diễn bằng số mol, nồng độ mol, khối lượng, hoặc thể tích.</b>", options: ["Đúng", "Sai"], correct: 0, explain: "<b>Đúng!</b> Tùy vào trạng thái rắn, lỏng hay khí mà ta dùng các đơn vị đo lường khác nhau cho phù hợp." },
+            { q: "Đánh giá nhận định: <b>Các phản ứng khác nhau xảy ra với tốc độ khác nhau. Có phản ứng nhanh, có phản ứng chậm.</b>", options: ["Đúng", "Sai"], correct: 0, explain: "<b>Rất đúng!</b> Cháy nổ thì bùm một phát là xong (rất nhanh), nhưng sắt gỉ thì phải mất vài năm (rất chậm)." },
+            { q: "Đánh giá nhận định: <b>Nhiệt độ chất phản ứng KHÔNG ảnh hưởng đến tốc độ phản ứng.</b>", options: ["Đúng", "Sai"], correct: 1, explain: "<b>Sai!</b> Nhiệt độ là một trong những yếu tố tác động mạnh mẽ nhất đến tốc độ phản ứng." },
+            { q: "Đánh giá nhận định: <b>Thể vật lí (rắn, lỏng, kích thước hạt...) KHÔNG ảnh hưởng đến tốc độ phản ứng.</b>", options: ["Đúng", "Sai"], correct: 1, explain: "<b>Sai!</b> Cục than to khó cháy hơn bột than nhỏ. Kích thước (diện tích bề mặt) có ảnh hưởng rất lớn." },
+            { q: "Đánh giá nhận định: <b>Nồng độ chất phản ứng ẢNH HƯỞNG đến tốc độ phản ứng.</b>", options: ["Đúng", "Sai"], correct: 0, explain: "<b>Đúng!</b> Càng đặc, nồng độ càng cao thì phản ứng càng nhanh." },
+            { q: "Đánh giá nhận định: <b>Tỉ trọng của chất phản ứng KHÔNG ảnh hưởng đến tốc độ phản ứng.</b>", options: ["Đúng", "Sai"], correct: 0, explain: "<b>Đúng!</b> Nặng hay nhẹ không quyết định phản ứng nhanh hay chậm. Số lượng hạt (nồng độ) và nhiệt độ mới quan trọng." }
+        ];
+
+        let currentQIdx = 0;
+        let activeTiles = []; // 42 ô vuông
+        let gameQuestions = [];
+
+        function shuffle(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function initGame() {
+            activeTiles = Array.from({length: 42}, (_, i) => i);
+            shuffle(activeTiles);
+
+            const grid = document.getElementById('puzzle-grid');
+            grid.innerHTML = '';
+            for(let i=0; i<42; i++) {
+                const tile = document.createElement('div');
+                tile.className = 'puzzle-piece font-bold';
+                tile.id = 'tile-' + i;
+                tile.innerText = "?";
+                grid.appendChild(tile);
+            }
+
+            gameQuestions = JSON.parse(JSON.stringify(CAU_HOI));
+            shuffle(gameQuestions);
+
+            gameQuestions.forEach(q => {
+                if(q.options.length > 2) {
+                    const correctText = q.options[q.correct];
+                    shuffle(q.options);
+                    q.correct = q.options.indexOf(correctText);
+                }
+            });
+
+            currentQIdx = 0;
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            if(activeTiles.length === 0) {
+                showVictory();
+                return;
+            }
+
+            if(currentQIdx >= gameQuestions.length) {
+                currentQIdx = 0; 
+                shuffle(gameQuestions);
+            }
+
+            const q = gameQuestions[currentQIdx];
+            document.getElementById('question-text').innerHTML = q.q;
+            
+            const optionsContainer = document.getElementById('options-container');
+            optionsContainer.innerHTML = '';
+            
+            q.options.forEach((opt, index) => {
+                const btn = document.createElement('button');
+                btn.className = 'btn-option w-full p-3 text-left flex items-center gap-4 group';
+                btn.innerHTML = `
+                    <div class="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold group-hover:bg-blue-600 group-hover:text-white transition-colors shrink-0 shadow-sm border border-blue-200">
+                        ${String.fromCharCode(65 + index)}
+                    </div>
+                    <div class="math-text font-semibold flex-1 text-gray-700">${opt}</div>
+                `;
+                btn.onclick = () => handleAnswer(index, btn);
+                optionsContainer.appendChild(btn);
+            });
+
+            renderMathInElement(document.getElementById('question-area'), {
+                delimiters: [
+                    {left: '$$', right: '$$', display: true},
+                    {left: '$', right: '$', display: false}
+                ]
+            });
+        }
+
+        function handleAnswer(selectedIndex, btnElement) {
+            // Vô hiệu hóa các nút sau khi đã chọn
+            document.querySelectorAll('.btn-option').forEach(b => b.classList.add('disabled'));
+            const q = gameQuestions[currentQIdx];
+            
+            if(selectedIndex === q.correct) {
+                // Hiệu ứng Đúng
+                btnElement.classList.add('!border-green-500', '!bg-green-50');
+                btnElement.querySelector('div').classList.add('!bg-green-500', '!text-white');
+                
+                // Mở khóa mảnh ghép
+                const tileToRemove = activeTiles.pop();
+                document.getElementById('tile-' + tileToRemove).classList.add('hidden-piece');
+                
+                // HIỆN BẢNG GIẢI THÍCH CHO CÂU ĐÚNG
+                setTimeout(() => {
+                    showExplanation(q.explain, 'correct');
+                }, 500);
+
+            } else {
+                // Hiệu ứng Sai
+                btnElement.classList.add('!border-red-500', '!bg-red-50', 'shake-animation');
+                btnElement.querySelector('div').classList.add('!bg-red-500', '!text-white');
+                
+                // HIỆN BẢNG GIẢI THÍCH CHO CÂU SAI
+                setTimeout(() => {
+                    showExplanation(q.explain, 'wrong');
+                }, 500);
+            }
+        }
+
+        function showExplanation(explainText, status) {
+            const modal = document.getElementById('explain-modal');
+            const modalHeader = document.getElementById('modal-header');
+            const modalIcon = document.getElementById('modal-icon');
+            const modalTitle = document.getElementById('modal-title');
+            const modalButton = document.getElementById('modal-button');
+
+            if (status === 'correct') {
+                // UI cho câu Trả lời ĐÚNG
+                modalHeader.className = "bg-green-50 p-6 text-center border-b border-green-100";
+                modalIcon.className = "fa-solid fa-circle-check text-6xl text-green-500 mb-3";
+                modalTitle.innerText = "CHÍNH XÁC QUÁ ĐỈNH!";
+                modalTitle.className = "text-2xl font-black text-green-700 uppercase tracking-widest";
+                
+                modalButton.className = "w-full bg-green-600 hover:bg-green-700 text-white font-bold py-4 rounded-xl transition-colors text-lg shadow-md";
+                modalButton.innerHTML = "Khắc sâu kiến thức, đi tiếp thôi! <i class='fa-solid fa-arrow-right ml-2'></i>";
+            } else {
+                // UI cho câu Trả lời SAI
+                modalHeader.className = "bg-red-50 p-6 text-center border-b border-red-100";
+                modalIcon.className = "fa-solid fa-circle-exclamation text-6xl text-red-500 mb-3";
+                modalTitle.innerText = "SAI SÓT MỘT CHÚT!";
+                modalTitle.className = "text-2xl font-black text-red-700 uppercase tracking-widest";
+                
+                modalButton.className = "w-full bg-gray-800 hover:bg-gray-700 text-white font-bold py-4 rounded-xl transition-colors text-lg shadow-md";
+                modalButton.innerHTML = "Mình đã hiểu, thử thách tiếp! <i class='fa-solid fa-arrow-right ml-2'></i>";
+            }
+
+            document.getElementById('explain-text').innerHTML = explainText;
+            renderMathInElement(document.getElementById('explain-text'), {
+                delimiters: [
+                    {left: '$$', right: '$$', display: true},
+                    {left: '$', right: '$', display: false}
+                ]
+            });
+            modal.classList.remove('hidden');
+        }
+
+        function closeExplanation() {
+            document.getElementById('explain-modal').classList.add('hidden');
+            currentQIdx++;
+            loadQuestion();
+        }
+
+        function showVictory() {
+            document.getElementById('question-area').classList.add('hidden');
+            document.getElementById('victory-area').classList.remove('hidden');
+            
+            // Bắn pháo giấy chúc mừng
+            var duration = 3 * 1000;
+            var animationEnd = Date.now() + duration;
+            var defaults = { startVelocity: 30, spread: 360, ticks: 60, zIndex: 0 };
+
+            var interval = setInterval(function() {
+                var timeLeft = animationEnd - Date.now();
+                if (timeLeft <= 0) {
+                    return clearInterval(interval);
+                }
+                var particleCount = 50 * (timeLeft / duration);
+                confetti(Object.assign({}, defaults, { particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } }));
+                confetti(Object.assign({}, defaults, { particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } }));
+            }, 250);
+        }
+
+        function randomInRange(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        window.onload = initGame;
+    </script>
+
+    <div class="w-full max-w-5xl flex items-center justify-between mb-6 bg-white p-4 rounded-2xl shadow-sm border border-green-100">
+        <h1 class="text-xl md:text-3xl font-black text-green-700 uppercase tracking-wide">
+            <i class="fa-solid fa-puzzle-piece mr-2 text-green-500"></i> Mở Khóa Bức Tranh
+        </h1>
+        <div class="text-gray-500 font-bold bg-green-50 px-4 py-2 rounded-lg border border-green-200">
+            CHỦ ĐỀ: TỐC ĐỘ PHẢN ỨNG
+        </div>
+    </div>
+
+    <div class="w-full max-w-5xl grid grid-cols-1 md:grid-cols-2 gap-8 items-start">
+        
+        <div class="flex flex-col items-center">
+            <div class="puzzle-container">
+                <div id="puzzle-grid" class="puzzle-grid">
+                    </div>
+            </div>
+            <p class="mt-4 text-center font-bold text-gray-500 bg-white px-6 py-2 rounded-full shadow-sm">
+                <i class="fa-solid fa-lightbulb text-yellow-400 mr-2"></i> Trả lời đúng để mở từng mảnh ghép!
+            </p>
+        </div>
+
+        <div id="question-area" class="bg-white p-6 rounded-2xl shadow-xl border-t-8 border-blue-500 flex flex-col h-full justify-center">
+            <h2 id="question-text" class="text-lg md:text-xl font-bold text-gray-800 mb-6 math-text text-center">
+                Đang tải hệ thống...
+            </h2>
+            <div id="options-container" class="flex flex-col gap-2">
+                </div>
+        </div>
+
+        <div id="victory-area" class="hidden bg-white p-8 rounded-2xl shadow-2xl border-4 border-yellow-400 text-center flex-col items-center justify-center">
+            <i class="fa-solid fa-trophy text-7xl text-yellow-400 mb-4 animate-bounce"></i>
+            <h2 class="text-4xl font-black text-green-600 mb-2">XUẤT SẮC!</h2>
+            <p class="text-xl font-bold text-gray-600 mb-6">Bạn đã lật mở hoàn toàn bức tranh bí ẩn!</p>
+            <button onclick="location.reload()" class="bg-gradient-to-r from-green-500 to-blue-500 text-white font-bold py-3 px-8 rounded-xl hover:scale-105 transition-transform text-xl shadow-lg relative z-50">
+                <i class="fa-solid fa-rotate-right mr-2"></i> Chơi lại từ đầu
+            </button>
+        </div>
+
+    </div>
+
+    <div id="explain-modal" class="fixed inset-0 z-50 hidden bg-gray-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white max-w-lg w-full rounded-3xl overflow-hidden shadow-2xl transform transition-all border-4 border-gray-200">
+            
+            <div id="modal-header" class="bg-gray-50 p-6 text-center border-b border-gray-100">
+                <i id="modal-icon" class="fa-solid fa-circle-info text-6xl text-gray-500 mb-3"></i>
+                <h3 id="modal-title" class="text-2xl font-black text-gray-700 uppercase tracking-widest">Thông báo</h3>
+            </div>
+            
+            <div class="p-6">
+                <div class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-r-lg mb-6 shadow-inner">
+                    <p class="font-bold text-yellow-800 text-sm mb-1 uppercase tracking-wider"><i class="fa-solid fa-book-open mr-2"></i> Sổ tay mách nhỏ:</p>
+                    <p id="explain-text" class="text-gray-700 font-medium math-text"></p>
+                </div>
+                
+                <button id="modal-button" onclick="closeExplanation()" class="w-full bg-gray-800 hover:bg-gray-700 text-white font-bold py-4 rounded-xl transition-colors text-lg shadow-md">
+                    Tiếp tục <i class="fa-solid fa-arrow-right ml-2"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>
